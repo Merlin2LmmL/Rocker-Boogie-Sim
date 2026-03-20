@@ -1,0 +1,474 @@
+<?xml version="1.0"?>
+<!--
+  rocker_bogie.urdf.xacro
+  ========================
+  Parametric rocker-bogie suspension for a 6-wheeled mobile robot.
+
+  Robot physical specs
+  ─────────────────────
+    Base       : 300 × 100 × 100 mm hollow Makerbeam frame (10 mm beam profile)
+    Wheels     : 6 total (3 per side), fixed diameter = 120 mm
+    Side rods  : attach 15 mm below the top face; pivot extends 40 mm outward
+
+  Geometry conventions
+  ─────────────────────
+    Base origin (base_link) is at the geometric centre of the chassis.
+    +X = forward, +Y = left, +Z = up.
+    The bogie / rocker arm bisectors hang straight down (-Z) at rest, with
+    the two arms opening symmetrically +/- angle/2 around that axis.
+
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │  OPTIMIZATION PARAMETERS  (override via xacro command-line args)    │
+  │                                                                     │
+  │  rod_x              - x-position of pivot rods along the base [m]  │
+  │  bogie_inner_angle  - angle between bogie arms at the pivot [rad]   │
+  │  bogie_long_length  - length of bogie long  arm (bogie wheel) [m]   │
+  │  bogie_short_length - length of bogie short arm (rocker)      [m]   │
+  │  rocker_angle       - opening angle of rocker arms [rad]            │
+  │  rocker_arm_length  - length of each symmetric rocker arm [m]       │
+  └─────────────────────────────────────────────────────────────────────┘
+
+  Usage (produces a plain URDF):
+      xacro rocker_bogie.urdf.xacro \
+          rod_x:=0.0 \
+          bogie_inner_angle:=2.094 \
+          bogie_long_length:=0.12 \
+          bogie_short_length:=0.08 \
+          rocker_angle:=1.571 \
+          rocker_arm_length:=0.10 \
+          > robot.urdf
+
+  Differential mechanism
+  ───────────────────────
+  The two bogie pivot joints are coupled: the right side mimics the left
+  with multiplier = -1 (i.e. they counter-rotate). This keeps the chassis
+  level and prevents pitching during acceleration / deceleration, exactly
+  as a physical differential bar would do on the real rover.
+-->
+<robot name="rocker_bogie" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+       OPTIMIZATION PARAMETERS  (defaults = sensible starting point)
+       ================================================================ -->
+
+  <!-- Longitudinal x-position of the pivot-rod attachment on the base [m]
+       Suggested range: -(base_lx/2 - 0.05)  to  +(base_lx/2 - 0.05)  -->
+  <xacro:property name="rod_x"              value="0.00"/>
+
+  <!-- Angle between the two bogie arms measured AT the pivot [rad]
+       120 deg default gives a wide, stable V-shape                    -->
+  <xacro:property name="bogie_inner_angle"  value="${radians(120)}"/>
+
+  <!-- Length of bogie long arm: pivot -> bogie wheel hub [m]          -->
+  <xacro:property name="bogie_long_length"  value="0.18"/>
+
+  <!-- Length of bogie short arm: pivot -> rocker joint [m]            -->
+  <xacro:property name="bogie_short_length" value="0.08"/>
+
+  <!-- Opening angle of the rocker at its pivot joint [rad]            -->
+  <xacro:property name="rocker_angle"       value="${radians(90)}"/>
+
+  <!-- Length of EACH symmetric rocker arm: pivot -> wheel hub [m]     -->
+  <xacro:property name="rocker_arm_length"  value="0.10"/>
+
+
+       FIXED PHYSICAL CONSTANTS
+       ================================================================ -->
+
+  <xacro:property name="pi"              value="${3.14159265358979}"/>
+
+  <!-- Wheel (fixed diameter = 120 mm) -->
+  <xacro:property name="wheel_radius"    value="0.056"/>
+  <xacro:property name="wheel_width"     value="0.028"/>
+
+  <!-- Base (Makerbeam hollow-rectangle chassis) -->
+  <xacro:property name="base_lx"         value="0.300"/>   <!-- 300 mm -->
+  <xacro:property name="base_ly"         value="0.100"/>   <!-- 100 mm -->
+  <xacro:property name="base_lz"         value="0.100"/>   <!-- 100 mm -->
+  <xacro:property name="beam_t"          value="0.010"/>   <!-- 10 mm beam profile -->
+
+  <!-- Side rod: attaches 15 mm below top face, extends 40 mm outboard -->
+  <xacro:property name="rod_radius"      value="0.003"/>
+  <xacro:property name="rod_ext"         value="0.025"/>
+  <xacro:property name="rod_z"           value="${base_lz/2.0 - 0.015}"/>
+
+
+       DERIVED GEOMETRY  (pre-computed for clean joint/visual origins)
+       ================================================================ -->
+
+  <!--
+    BOGIE FRAME convention
+    ──────────────────────
+    At rest the bisector of the two bogie arms points straight down (-Z).
+    The long  arm opens FORWARD  (+X) by bogie_inner_angle/2.
+    The short arm opens REARWARD (-X) by bogie_inner_angle/2.
+
+          [pivot]
+         /        \
+     long arm   short arm
+        |             |
+    [bogie whl]  [rocker pivot]
+  -->
+  <xacro:property name="bl_x" value="${bogie_long_length  * sin(bogie_inner_angle/2.0)}"/>
+  <xacro:property name="bl_z" value="${-bogie_long_length  * cos(bogie_inner_angle/2.0)}"/>
+  <xacro:property name="bs_x" value="${-bogie_short_length * sin(bogie_inner_angle/2.0)}"/>
+  <xacro:property name="bs_z" value="${-bogie_short_length * cos(bogie_inner_angle/2.0)}"/>
+
+  <!--
+    ROCKER FRAME convention  (same principle)
+    ─────────────────────────────────────────
+          [rocker pivot]
+         /               \
+      front arm         rear arm
+         |                  |
+    [front wheel]      [rear wheel]
+  -->
+  <xacro:property name="rf_x" value="${rocker_arm_length * sin(rocker_angle/2.0)}"/>
+  <xacro:property name="rf_z" value="${-rocker_arm_length * cos(rocker_angle/2.0)}"/>
+  <xacro:property name="rr_x" value="${-rocker_arm_length * sin(rocker_angle/2.0)}"/>
+  <xacro:property name="rr_z" value="${-rocker_arm_length * cos(rocker_angle/2.0)}"/>
+
+  <!--
+    Box-beam pitch angles
+    ─────────────────────
+    A URDF <box> has its long axis along +X by default.
+    To align it with arm direction (dx, 0, dz) rotate about Y by angle theta:
+      rotation_about_Y maps +X -> (cos theta, 0, -sin theta)
+    So:  cos theta = dx/len,  sin theta = -dz/len
+         theta = atan2(-dz, dx)
+  -->
+  <xacro:property name="bl_pitch" value="${atan2(-bl_z, bl_x)}"/>
+  <xacro:property name="bs_pitch" value="${atan2(-bs_z, bs_x)}"/>
+  <xacro:property name="rf_pitch" value="${atan2(-rf_z, rf_x)}"/>
+  <xacro:property name="rr_pitch" value="${atan2(-rr_z, rr_x)}"/>
+
+
+       MATERIALS
+       ================================================================ -->
+  <material name="aluminum">  <color rgba="0.80 0.80 0.80 1.0"/> </material>
+  <material name="dark_gray"> <color rgba="0.28 0.28 0.28 1.0"/> </material>
+  <material name="rubber">    <color rgba="0.10 0.10 0.10 1.0"/> </material>
+  <material name="pivot_red"> <color rgba="0.85 0.15 0.15 1.0"/> </material>
+
+
+       MACRO - wheel_link
+       ================================================================ -->
+  <xacro:macro name="wheel_link" params="name">
+    <link name="${name}">
+      <visual>
+        <!-- Cylinder default axis = Z; roll 90 deg to align with Y spin axis -->
+        <origin xyz="0 0 0" rpy="${pi/2.0} 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+        <material name="rubber"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="${pi/2.0} 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+      </collision>
+      <inertial>
+        <!-- Solid cylinder: Ixx=Izz = m(3r^2+h^2)/12,  Iyy(spin) = mr^2/2 -->
+        <mass value="0.25"/>
+        <inertia
+          ixx="${0.25*(3.0*wheel_radius*wheel_radius + wheel_width*wheel_width)/12.0}"
+          iyy="${0.25*wheel_radius*wheel_radius/2.0}"
+          izz="${0.25*(3.0*wheel_radius*wheel_radius + wheel_width*wheel_width)/12.0}"
+          ixy="0" ixz="0" iyz="0"/>
+      </inertial>
+    </link>
+  </xacro:macro>
+
+
+       MACRO - wheel_joint  (continuous, spins about Y)
+       ================================================================ -->
+  <xacro:macro name="wheel_joint" params="name parent x y z">
+    <joint name="${name}_joint" type="continuous">
+      <parent link="${parent}"/>
+      <child  link="${name}"/>
+      <origin xyz="${x} ${y} ${z}" rpy="0 0 0"/>
+      <axis   xyz="0 1 0"/>
+      <dynamics damping="0.05" friction="0.05"/>
+    </joint>
+  </xacro:macro>
+
+
+       MACRO - suspension_side
+       One complete half-chassis: rod + bogie + rocker + 3 wheels.
+
+       Params:
+         side        - "left" or "right"
+         ysign       - -1 for left (-Y),  +1 for right (+Y)
+         mimic_bogie -  0 = independent,   1 = right mimics left
+       ================================================================ -->
+  <xacro:macro name="suspension_side" params="side ysign mimic_bogie">
+
+    <!-- 
+         SIDE ROD  (fixed visual bracket; connects base to bogie pivot)
+         Origin flush with base side face at (rod_x, +/-base_ly/2, rod_z).
+    ==============================================================-->
+    <link name="${side}_rod">
+      <visual>
+        <!-- Cylinder centred between base face and pivot, pointing along Y -->
+        <origin xyz="0 ${ysign * rod_ext/2.0} 0" rpy="${pi/2.0} 0 0"/>
+        <geometry><cylinder radius="${rod_radius}" length="${rod_ext}"/></geometry>
+        <material name="dark_gray"/>
+      </visual>
+      <inertial>
+        <mass value="0.02"/>
+        <inertia ixx="2e-6" iyy="2e-6" izz="2e-6" ixy="0" ixz="0" iyz="0"/>
+      </inertial>
+    </link>
+
+    <joint name="${side}_rod_joint" type="fixed">
+      <parent link="base_link"/>
+      <child  link="${side}_rod"/>
+      <!-- rod_x is the optimisation parameter for longitudinal position -->
+      <origin xyz="${rod_x} ${ysign * base_ly/2.0} ${rod_z}" rpy="0 0 0"/>
+    </joint>
+
+
+    <!-- 
+         BOGIE PIVOT  (revolute == main suspension hinge)
+
+         Placed at the outboard tip of the side rod.
+         Rotation axis = Y (pitches in the XZ/sagittal plane).
+
+         DIFFERENTIAL COUPLING
+         When mimic_bogie = 1 (right side), this joint mimics
+         left_bogie_pivot with multiplier = -1, so:
+             theta_right = -theta_left
+         Kinematically equivalent to a physical differential rocker bar:
+         both sides pitch equal and opposite, keeping the chassis level.
+    ==============================================================-->
+    <joint name="${side}_bogie_pivot" type="revolute">
+      <parent link="${side}_rod"/>
+      <child  link="${side}_bogie"/>
+      <!-- Pivot at the far (outboard) tip of the rod -->
+      <origin xyz="0 ${ysign * rod_ext} 0" rpy="0 0 0"/>
+      <axis   xyz="0 1 0"/>
+      <limit  lower="${-pi/3.0}" upper="${pi/3.0}" effort="0.0" velocity="5.0"/>
+      <dynamics damping="0.50" friction="0.02"/>
+      <xacro:if value="${mimic_bogie}">
+        <!-- Differential: right pivot counter-rotates relative to left -->
+        <mimic joint="left_bogie_pivot" multiplier="-1" offset="0"/>
+      </xacro:if>
+    </joint>
+
+
+    <!-- 
+         BOGIE LINK
+
+         Bent two-arm bracket; frame origin at the pivot.
+           long  arm tip : (bl_x, 0, bl_z)  == forward & down
+           short arm tip : (bs_x, 0, bs_z)  == rearward & down
+
+         Visual: two Makerbeam box beams + red sphere at hub.
+    ==============================================================-->
+    <link name="${side}_bogie">
+
+      <!-- Pivot hub marker -->
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry><sphere radius="0.013"/></geometry>
+        <material name="pivot_red"/>
+      </visual>
+
+      <!-- Long arm beam: pivot -> bogie-wheel hub -->
+      <visual>
+        <origin xyz="${bl_x/2.0} 0 ${bl_z/2.0}" rpy="0 ${bl_pitch} 0"/>
+        <geometry>
+          <box size="${bogie_long_length} ${beam_t} ${beam_t}"/>
+        </geometry>
+        <material name="aluminum"/>
+      </visual>
+
+      <!-- Short arm beam: pivot -> rocker joint -->
+      <visual>
+        <origin xyz="${bs_x/2.0} 0 ${bs_z/2.0}" rpy="0 ${bs_pitch} 0"/>
+        <geometry>
+          <box size="${bogie_short_length} ${beam_t} ${beam_t}"/>
+        </geometry>
+        <material name="aluminum"/>
+      </visual>
+
+      <!-- Collision: bounding box spanning both arms -->
+      <collision>
+        <origin xyz="${(bl_x + bs_x)/4.0} 0 ${(bl_z + bs_z)/4.0}" rpy="0 0 0"/>
+        <geometry>
+          <box size="${bogie_long_length + bogie_short_length} 0.015 0.015"/>
+        </geometry>
+      </collision>
+
+      <inertial>
+        <mass value="0.12"/>
+        <inertia ixx="5e-4" iyy="5e-4" izz="5e-4" ixy="0" ixz="0" iyz="0"/>
+      </inertial>
+    </link>
+
+
+    <!-- 
+         BOGIE WHEEL  (at long arm tip)
+    ==============================================================-->
+    <xacro:wheel_link  name="${side}_bogie_wheel"/>
+    <xacro:wheel_joint name="${side}_bogie_wheel"
+                       parent="${side}_bogie"
+                       x="${bl_x}" y="0" z="${bl_z}"/>
+
+
+    <!-- 
+         ROCKER PIVOT  (revolute == passive, free-floating joint)
+
+         Attaches at the tip of the bogie short arm.
+         No mimic: the rocker floats freely so front/rear wheels
+         can each track the ground independently.
+    ==============================================================-->
+    <joint name="${side}_rocker_pivot" type="revolute">
+      <parent link="${side}_bogie"/>
+      <child  link="${side}_rocker"/>
+      <origin xyz="${bs_x} 0 ${bs_z}" rpy="0 0 0"/>
+      <axis   xyz="0 1 0"/>
+      <limit  lower="${-pi/2.0}" upper="${pi/2.0}" effort="0.0" velocity="5.0"/>
+      <dynamics damping="0.30" friction="0.01"/>
+    </joint>
+
+
+    <!-- 
+         ROCKER LINK
+
+         Symmetric two-arm rocker; frame origin at its pivot.
+           front arm tip : (rf_x, 0, rf_z)  == forward & down
+           rear  arm tip : (rr_x, 0, rr_z)  == rearward & down
+
+         Because the rocker is symmetric: rf_x = -rr_x, rf_z = rr_z.
+    ==============================================================-->
+    <link name="${side}_rocker">
+
+      <!-- Pivot hub marker -->
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry><sphere radius="0.013"/></geometry>
+        <material name="pivot_red"/>
+      </visual>
+
+      <!-- Front arm beam: pivot -> front wheel -->
+      <visual>
+        <origin xyz="${rf_x/2.0} 0 ${rf_z/2.0}" rpy="0 ${rf_pitch} 0"/>
+        <geometry>
+          <box size="${rocker_arm_length} ${beam_t} ${beam_t}"/>
+        </geometry>
+        <material name="aluminum"/>
+      </visual>
+
+      <!-- Rear arm beam: pivot -> rear wheel -->
+      <visual>
+        <origin xyz="${rr_x/2.0} 0 ${rr_z/2.0}" rpy="0 ${rr_pitch} 0"/>
+        <geometry>
+          <box size="${rocker_arm_length} ${beam_t} ${beam_t}"/>
+        </geometry>
+        <material name="aluminum"/>
+      </visual>
+
+      <!-- Collision: bounding box -->
+      <collision>
+        <origin xyz="0 0 ${(rf_z + rr_z)/4.0}" rpy="0 0 0"/>
+        <geometry>
+          <box size="${2.0 * rocker_arm_length} 0.015 0.015"/>
+        </geometry>
+      </collision>
+
+      <inertial>
+        <mass value="0.10"/>
+        <inertia ixx="3e-4" iyy="3e-4" izz="3e-4" ixy="0" ixz="0" iyz="0"/>
+      </inertial>
+    </link>
+
+
+    <!-- 
+         FRONT WHEEL  (at rocker front arm tip)
+    ==============================================================-->
+    <xacro:wheel_link  name="${side}_front_wheel"/>
+    <xacro:wheel_joint name="${side}_front_wheel"
+                       parent="${side}_rocker"
+                       x="${rf_x}" y="0" z="${rf_z}"/>
+
+
+    <!-- 
+         REAR WHEEL  (at rocker rear arm tip)
+    ==============================================================-->
+    <xacro:wheel_link  name="${side}_rear_wheel"/>
+    <xacro:wheel_joint name="${side}_rear_wheel"
+                       parent="${side}_rocker"
+                       x="${rr_x}" y="0" z="${rr_z}"/>
+
+  </xacro:macro>
+  <!-- end macro: suspension_side -->
+
+
+       BASE LINK  --  Makerbeam hollow-rectangle chassis
+
+       Four 10 mm plates (top, bottom, front, rear) approximate the
+       actual Makerbeam profile.  Side faces are open (matching reality).
+
+       Mass = 2.0 kg  (frame + battery + PCBs estimate).
+       ================================================================ -->
+  <link name="base_link">
+
+    <!-- Top rail -->
+    <visual>
+      <origin xyz="0 0 ${base_lz/2.0 - beam_t/2.0}" rpy="0 0 0"/>
+      <geometry><box size="${base_lx} ${base_ly} ${beam_t}"/></geometry>
+      <material name="aluminum"/>
+    </visual>
+
+    <!-- Bottom rail -->
+    <visual>
+      <origin xyz="0 0 ${-base_lz/2.0 + beam_t/2.0}" rpy="0 0 0"/>
+      <geometry><box size="${base_lx} ${base_ly} ${beam_t}"/></geometry>
+      <material name="aluminum"/>
+    </visual>
+
+    <!-- Front end-plate -->
+    <visual>
+      <origin xyz="${base_lx/2.0 - beam_t/2.0} 0 0" rpy="0 0 0"/>
+      <geometry><box size="${beam_t} ${base_ly} ${base_lz}"/></geometry>
+      <material name="aluminum"/>
+    </visual>
+
+    <!-- Rear end-plate -->
+    <visual>
+      <origin xyz="${-base_lx/2.0 + beam_t/2.0} 0 0" rpy="0 0 0"/>
+      <geometry><box size="${beam_t} ${base_ly} ${base_lz}"/></geometry>
+      <material name="aluminum"/>
+    </visual>
+
+    <!-- Solid collision volume -->
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><box size="${base_lx} ${base_ly} ${base_lz}"/></geometry>
+    </collision>
+
+    <inertial>
+      <mass value="2.0"/>
+      <inertia
+        ixx="${2.0*(base_ly*base_ly + base_lz*base_lz)/12.0}"
+        iyy="${2.0*(base_lx*base_lx + base_lz*base_lz)/12.0}"
+        izz="${2.0*(base_lx*base_lx + base_ly*base_ly)/12.0}"
+        ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+  </link>
+
+
+       INSTANTIATE SUSPENSION SIDES
+       ================================================================ -->
+
+  <!-- LEFT  side: Y < 0  (ysign = -1),  independent pivot -->
+  <xacro:suspension_side side="left"  ysign="-1" mimic_bogie="0"/>
+
+  <!-- RIGHT side: Y > 0  (ysign = +1),  pivot mimics left x (-1)
+       => theta_right = -theta_left  [differential coupling]          -->
+  <xacro:suspension_side side="right" ysign=" 1" mimic_bogie="1"/>
+
+
+</robot>

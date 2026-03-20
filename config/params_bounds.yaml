@@ -1,0 +1,101 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# params_bounds.yaml
+#
+# Parameter search space for rocker-bogie suspension optimisation.
+# Each entry maps directly to an xacro:property in rocker_bogie.urdf.xacro.
+#
+# Fields:
+#   default  – sensible starting geometry (metres / radians)
+#   min/max  – hard bounds for the optimiser (CMA-ES, NSGA-II, etc.)
+#   desc     – human-readable description
+#
+# Units: metres (m) and radians (rad) throughout.
+# ─────────────────────────────────────────────────────────────────────────────
+
+parameters:
+
+  rod_x:
+    default:  0.050          # 5 cm forward of base centre
+    min:     -0.100          # rear of permitted zone
+    max:      0.100          # forward of permitted zone
+    unit:     m
+    desc: >
+      Longitudinal (X) position of the bogie-pivot rod measured from the
+      centre of the base. Shifting this forward or backward changes how
+      weight is distributed across the three wheels and affects tipping
+      behaviour on steep slopes.
+
+  bogie_angle:
+    default:  2.094          # 120°
+    min:      1.047          # 60°  – V becomes too acute
+    max:      2.618          # 150° – arms nearly parallel
+    unit:     rad
+    desc: >
+      Inner opening angle of the bogie "V" at the pivot point.
+      Smaller angles make the bogie more compact vertically;
+      larger angles spread the wheels further apart longitudinally.
+
+  bogie_long:
+    default:  0.120
+    min:      0.080
+    max:      0.180
+    unit:     m
+    desc: >
+      Length of the bogie's long arm, from the pivot to the single
+      outboard wheel. Longer → that wheel reaches further forward/backward
+      and can bridge larger obstacles, but raises CG and increases torque
+      demands.
+
+  bogie_short:
+    default:  0.080
+    min:      0.050
+    max:      0.120
+    unit:     m
+    desc: >
+      Length of the bogie's short arm, from the pivot to the rocker
+      attachment point. This arm controls how far outboard the rocker
+      assembly hangs and indirectly sets the height range of the two
+      rocker wheels.
+
+  rocker_angle:
+    default:  2.094          # 120°
+    min:      1.047          # 60°
+    max:      2.618          # 150°
+    unit:     rad
+    desc: >
+      Inner opening angle of the rocker "V" at its pivot.
+      Mirrors the role of bogie_angle but for the sub-assembly that
+      carries the two remaining wheels per side.
+
+  rocker_length:
+    default:  0.090
+    min:      0.050
+    max:      0.140
+    unit:     m
+    desc: >
+      Length of each rocker arm (both arms are equal – symmetric design).
+      Longer arms give more wheel spacing on the rocker, improving
+      small-obstacle traversal at the cost of increased structural moment.
+
+# ─────────────────────────────────────────────────────────────────────────────
+# FIXED GEOMETRY  (not optimised)
+# ─────────────────────────────────────────────────────────────────────────────
+fixed:
+  wheel_diameter:  0.120     # m  — DO NOT change; matched to physical wheels
+  base_length:     0.300     # m
+  base_width:      0.100     # m
+  base_height:     0.100     # m
+  rod_z_drop:      0.015     # m  — pivot is 15 mm below top face of base
+  rod_reach:       0.025     # m  — rod protrudes 25 mm sideways from base
+
+# ─────────────────────────────────────────────────────────────────────────────
+# HELPER – flat list of (name, default, min, max) for easy ingestion by
+# optimisers that expect a vector.  Keep in sync with the section above.
+# ─────────────────────────────────────────────────────────────────────────────
+vector_order:
+  - rod_x
+  - bogie_angle
+  - bogie_long
+  - bogie_short
+  - rocker_angle
+  - rocker_length
